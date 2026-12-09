@@ -13,8 +13,7 @@
 // The counts live in a cache store: atomic counters on Redis or in memory, so
 // many workers on many machines keep one batch's numbers right.
 import "std"
-import "grav-cache"
-import "apogee-support"
+import { CacheRepository, CacheStore } from "grav-cache"
 
 namespace apogee {
 

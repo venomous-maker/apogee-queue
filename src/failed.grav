@@ -2,8 +2,8 @@
 // (queue:retry) or forget: in memory, in a file (one JSON line each), or in
 // a table through grav-db.
 import "std"
-import "grav-db"
-import "apogee-support"
+import { Pool } from "grav-db"
+import { Moment, Text } from "apogee-support"
 
 namespace apogee {
 
@@ -180,7 +180,7 @@ namespace apogee {
             return out;
         }
         fn all() -> Array<FailedJob> { return self.rows("SELECT * FROM " + self.table + " ORDER BY failed_at DESC", new Array<any>()); }
-        fn find(id: string) -> FailedJob { let r = self.rows("SELECT * FROM " + self.table + " WHERE uuid = ?", [id as any]); return r.size() > 0 ? r[0] : null; }
+        fn find(id: string) -> FailedJob { let r = self.rows("SELECT * FROM " + self.table + " WHERE uuid = ?", [id as any]); return !r.isEmpty() ? r[0] : null; }
         fn forget(id: string) -> bool {
             let c = self.pool.acquire();
             try { return c.execute("DELETE FROM " + self.table + " WHERE uuid = ?", [id]) > 0; } finally { self.pool.release(c); }

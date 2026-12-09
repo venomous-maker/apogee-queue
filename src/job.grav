@@ -14,8 +14,8 @@
 // defaults): the worker makes an empty one and fills its fields.
 import "std"
 import "batch.grav"
-import "apogee-support"
-import "grav-cache"
+import { Interval, Moment } from "apogee-support"
+import { Cache, CacheRepository, RateLimiter } from "grav-cache"
 
 namespace apogee {
 
@@ -93,8 +93,8 @@ namespace apogee {
         fn batchId() -> string { return self.state == null ? "" : self.state.batchId; }
         // Seconds to wait before retry number `attempt` (1 for the first retry).
         fn backoffFor(attempt: int, fallback: Array<int>) -> long {
-            let list = self.backoff.size() > 0 ? self.backoff : fallback;
-            if (list.size() == 0) { return 0; }
+            let list = !self.backoff.isEmpty() ? self.backoff : fallback;
+            if (list.isEmpty()) { return 0; }
             let i = attempt - 1 < list.size() ? attempt - 1 : list.size() - 1;
             return (i < 0 ? list[0] : list[i]) as long;
         }

@@ -9,7 +9,7 @@
 // as Laravel's SerializesModels does) through JobCodec.entityResolver.
 // Fields marked @Transient, and functions, stay behind.
 import "std"
-import "apogee-support"
+import { Civil, Moment, Text } from "apogee-support"
 import "job.grav"
 
 namespace apogee {

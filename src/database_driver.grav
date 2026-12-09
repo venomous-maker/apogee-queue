@@ -9,7 +9,7 @@
 // still unreserved (or its reservation lapsed): two workers never get the same
 // job, on any database, without row locks.
 import "std"
-import "grav-db"
+import { Pool } from "grav-db"
 import "drivers.grav"
 
 namespace apogee {
@@ -55,7 +55,7 @@ namespace apogee {
         // Every INSERT in one transaction (one commit, one fsync).
         fn pushMany(queue: string, payloads: Array<string>, delaySeconds: long) -> Array<string> {
             let ids = new Array<string>();
-            if (payloads.size() == 0) { return ids; }
+            if (payloads.isEmpty()) { return ids; }
             let now = Time.now();
             let table = self.table;
             let c = self.pool.acquire();

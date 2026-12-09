@@ -9,7 +9,7 @@
 // round trip. Each entry is "<attempts>|<id>|<payload>": the script counts the
 // attempt without decoding (or re-encoding) the payload.
 import "std"
-import "grav-redis"
+import { RedisConnection, RedisPipeline, RedisPool } from "grav-redis"
 import "drivers.grav"
 
 namespace apogee {
@@ -50,7 +50,7 @@ namespace apogee {
             let ids = new Array<string>();
             let entries = new Array<any>();
             for (p in payloads) { let id = Text.random(20); ids.push(id); entries.push("0|" + id + "|" + p); }
-            if (entries.size() == 0) { return ids; }
+            if (entries.isEmpty()) { return ids; }
             let c = self.pool.acquire();
             try {
                 if (delaySeconds > 0) {

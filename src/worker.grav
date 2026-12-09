@@ -13,9 +13,8 @@
 // stops on SIGTERM/SIGINT/SIGQUIT (after the job in hand), `queue:restart`,
 // too much memory, maxJobs or maxTime; SIGUSR2 pauses it and SIGCONT resumes.
 import "std"
-import "apogee-container"
-import "apogee-support"
-import "grav-cache"
+import { Moment, Text } from "apogee-support"
+import { CacheRepository } from "grav-cache"
 import "job.grav"
 import "payload.grav"
 import "drivers.grav"
@@ -121,7 +120,7 @@ namespace apogee {
         // Works until told to stop; the exit code (0: fine, 12: too much memory, 1: a job timed out).
         fn work(connection: string = "", queues: Array<string> = new Array<string>(), options: WorkerOptions = new WorkerOptions()) -> int {
             let conn = connection == "" ? self.manager.defaultConnection : connection;
-            let qs = queues.size() == 0 ? [self.manager.defaultQueue] as Array<string> : queues;
+            let qs = queues.isEmpty() ? [self.manager.defaultQueue] as Array<string> : queues;
             self.startedAt = Time.nowMs();
             self.shouldQuit = false;
             self.exitCode = 0;
@@ -316,7 +315,7 @@ namespace apogee {
                     return new TimeoutExceededException(job.displayName() + " took longer than ${timeoutSeconds} second(s)");
                 }
             }
-            return failure.size() > 0 ? failure[0] : null;
+            return !failure.isEmpty() ? failure[0] : null;
         }
         private static fn throughMiddleware(job: Job, list: Array<JobMiddleware>, i: int, last: fn(Job)) {
             if (i >= list.size()) { last(job); return; }
@@ -325,7 +324,7 @@ namespace apogee {
         }
         private fn releaseJob(connection: string, driver: QueueDriver, reserved: ReservedJob, p: Payload, job: Job, e: Exception, options: WorkerOptions) {
             let delay = job != null ? job.backoffFor(reserved.attempts, options.backoff) : 0 as long;
-            if (job == null && p.backoff.size() > 0) {
+            if (job == null && !p.backoff.isEmpty()) {
                 let i = reserved.attempts - 1 < p.backoff.size() ? reserved.attempts - 1 : p.backoff.size() - 1;
                 delay = p.backoff[i < 0 ? 0 : i] as long;
             }
@@ -357,7 +356,7 @@ namespace apogee {
 
         // ── chains and batches ─────────────────────────────────────────────────
         private fn nextInChain(p: Payload) {
-            if (p.chain.size() == 0) { return; }
+            if (p.chain.isEmpty()) { return; }
             let next = Json.parse(p.chain[0]);
             let rest = Json.array();
             for (i in 1..p.chain.size()) { rest.push(Json.parse(p.chain[i])); }

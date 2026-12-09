@@ -6,7 +6,6 @@
 // worker dies before deleting or releasing it, it comes back on the queue
 // when the reservation lapses, so no job is lost to a crash.
 import "std"
-import "apogee-support"
 
 namespace apogee {
 
@@ -101,7 +100,7 @@ namespace apogee {
             let due = 0;
             while (due < l.delayed.size() && l.delayed[due].availableAt <= now) { l.ready.pushBack(l.delayed[due]); due += 1; }
             if (due > 0) { l.delayed = l.delayed.slice(due, l.delayed.size()); }
-            if (l.reserved.size() > 0) {
+            if (!l.reserved.isEmpty()) {
                 let lapsed = new Array<string>();
                 l.reserved.forEach(fn(id: string, e: QueuedMemoryEntry) { if (e.reservedUntil <= now) { lapsed.push(id); } });
                 for (id in lapsed) { let e = l.reserved[id]; l.reserved.remove(id); e.reservedUntil = 0; l.ready.pushBack(e); }

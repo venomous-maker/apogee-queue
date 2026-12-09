@@ -15,10 +15,10 @@
 // The "sync" connection runs jobs as they are dispatched (no worker): the
 // default until another is chosen, so jobs work before any queue is set up.
 import "std"
-import "apogee-container"
-import "apogee-events"
-import "apogee-support"
-import "grav-cache"
+import { Container } from "apogee-container"
+import { Events } from "apogee-events"
+import { Text } from "apogee-support"
+import { CacheRepository, MemoryCacheStore } from "grav-cache"
 import "job.grav"
 import "payload.grav"
 import "drivers.grav"
@@ -116,7 +116,7 @@ namespace apogee {
         }
         // Many jobs onto one queue at once (one round trip on Redis); their ids.
         fn bulk(jobs: Array<Job>, queue: string = "", connection: string = "") -> Array<string> {
-            if (jobs.size() == 0) { return new Array<string>(); }
+            if (jobs.isEmpty()) { return new Array<string>(); }
             let conn = connection == "" ? (jobs[0].connectionName == "" ? self.defaultConnection : jobs[0].connectionName) : connection;
             let q = queue == "" ? (jobs[0].queueName == "" ? self.defaultQueue : jobs[0].queueName) : queue;
             if (self.faking || self.connection(conn).name() == "sync") {
@@ -155,7 +155,7 @@ namespace apogee {
             if (driver.name() == "sync") {
                 let w = self.worker();
                 let ok = w.runNow(job, "sync", q, batchId);
-                if (ok && rest.size() > 0) {
+                if (ok && !rest.isEmpty()) {
                     let next = rest[0];
                     let after = rest.slice(1, rest.size());
                     if (next.queueName == "") { next.queueName = job.queueName; }
@@ -270,7 +270,7 @@ namespace apogee {
             if (n > 0) { throw new AssertionError("expected no " + nameof(J) + " to be pushed; ${n} were"); }
         }
         fn assertNothingPushed() {
-            if (self.pushed.size() > 0) { throw new AssertionError("expected nothing pushed; ${self.pushed.size()} job(s) were"); }
+            if (!self.pushed.isEmpty()) { throw new AssertionError("expected nothing pushed; ${self.pushed.size()} job(s) were"); }
         }
         fn assertBatched(check: fn(PendingBatch) -> bool) {
             for (b in self.pushedBatches) { if (check(b)) { return; } }
@@ -294,13 +294,13 @@ namespace apogee {
         constructor(manager: QueueManager, jobs: Array<Job>) { self.manager = manager; self.jobs = jobs; }
         fn onQueue(queue: string) -> PendingChain { for (j in self.jobs) { if (j.queueName == "") { j.queueName = queue; } } return self; }
         fn onConnection(connection: string) -> PendingChain { for (j in self.jobs) { if (j.connectionName == "") { j.connectionName = connection; } } return self; }
-        fn delay(seconds: long) -> PendingChain { if (self.jobs.size() > 0) { self.jobs[0].delaySeconds = seconds; } return self; }
+        fn delay(seconds: long) -> PendingChain { if (!self.jobs.isEmpty()) { self.jobs[0].delaySeconds = seconds; } return self; }
         // A job to run if any link fails.
         fn catch(job: Job) -> PendingChain { self.catchJob = job; return self; }
         fn prepend(job: Job) -> PendingChain { self.jobs.insert(0, job); return self; }
         fn append(job: Job) -> PendingChain { self.jobs.push(job); return self; }
         fn dispatch() -> string {
-            if (self.jobs.size() == 0) { return ""; }
+            if (self.jobs.isEmpty()) { return ""; }
             return self.manager.pushChain(self.jobs[0], self.jobs.slice(1, self.jobs.size()), self.catchJob, "");
         }
     }
