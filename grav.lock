@@ -1,8 +1,8 @@
 # grav.lock: exact commits of the installed dependencies (generated; commit this file)
-apogee-support = { source = "github.com/venomous-maker/apogee-support", version = "v0.2.0", commit = "de28b7c9fd7a0dbdea53a8d3f07f018f1a00dff5" }
-apogee-container = { source = "github.com/venomous-maker/apogee-container", version = "v0.2.0", commit = "f027cc66880e602a500174bf3f28fe6d943f727a" }
-apogee-events = { source = "github.com/venomous-maker/apogee-events", version = "v0.2.0", commit = "cfdb002a4382617d4c4786019fa6edcef7b67a3d" }
-grav-cache = { source = "github.com/venomous-maker/grav-cache", version = "v0.2.4", commit = "ba51c12648a102ba5390e5ca67c59ab60d0a3c99" }
-grav-orbit = { source = "github.com/venomous-maker/grav-orbit", version = "v0.3.1", commit = "c2dbda3f88353d12c07850b118eacc45d57d11cd" }
+apogee-support = { source = "github.com/venomous-maker/apogee-support", version = "v0.2.1", commit = "f50919992a58fa5effdd8996d63e571acb0d5c87" }
+apogee-container = { source = "github.com/venomous-maker/apogee-container", version = "v0.2.1", commit = "3f1b948d5a2be9d90b5487122685557ebd42fbb1" }
+apogee-events = { source = "github.com/venomous-maker/apogee-events", version = "v0.2.1", commit = "735018b14dab9d3eab0e5d0c9f9c9e085ed2d632" }
+grav-cache = { source = "github.com/venomous-maker/grav-cache", version = "v0.2.5", commit = "9d4cd222d7293ba0c6d8ac5d84f3022cc8519eb3" }
+grav-orbit = { source = "github.com/venomous-maker/grav-orbit", version = "v0.3.2", commit = "fe3108976c034e37524745b2747550a152ffe583" }
 grav-redis = { source = "github.com/venomous-maker/grav-redis", version = "v0.2.2", commit = "d106c93e198e605d898833211723b70e6b80a8fb" }
 grav-db = { source = "github.com/venomous-maker/grav-db", version = "v0.2.1", commit = "22e0d204526df76e4b6f8c83d35799c975c9ecba" }
