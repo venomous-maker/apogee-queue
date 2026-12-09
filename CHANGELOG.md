@@ -6,6 +6,8 @@ compiler versions it builds with.
 
 ## Unreleased
 
+## 0.3.4 (2026-12-09)
+
 - Needs grav 1.15.0 or later: with 1.14, the standard library's `Pool` and
   `Locale` hid names of the packages' own.
 - The library imports what it uses from other packages by name
