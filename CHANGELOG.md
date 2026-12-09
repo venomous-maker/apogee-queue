@@ -6,6 +6,14 @@ compiler versions it builds with.
 
 ## Unreleased
 
+- Needs grav 1.15.0 or later: with 1.14, the standard library's `Pool` and
+  `Locale` hid names of the packages' own.
+- The library imports what it uses from other packages by name
+  (`import { A, B } from "pkg"`), so a name a dependency adds in a later
+  release cannot change what this package means (`grav lint`'s
+  `explicit-imports`). Some checks read more plainly (`xs.isEmpty()`).
+- Dependencies moved to their new releases: apogee-support 0.2.1, apogee-container 0.2.1, apogee-events 0.2.1, grav-cache 0.2.5.
+
 ## 0.3.3 (2026-11-28)
 
 ### Fixes
