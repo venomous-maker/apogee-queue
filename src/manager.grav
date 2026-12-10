@@ -50,6 +50,8 @@ namespace apogee {
         public cache: CacheRepository
         private connections: HashMap<string, QueueDriver>
         private afterResponse: Array<Job>
+        // How many wait in afterResponse: a request that queued none (most) skips the lock.
+        private afterCount: AtomicInt = new AtomicInt(0)
         private lock: Mutex
         // queue.fake(): jobs are recorded, not pushed.
         private faking: bool = false
@@ -106,9 +108,11 @@ namespace apogee {
         // Pushes it with a delay of `seconds`.
         fn later(seconds: long, job: Job) -> string { return self.dispatch(job.delay(seconds)); }
         // Runs it in this process once the response has gone out (the HTTP kernel calls runAfterResponse()).
-        fn dispatchAfterResponse(job: Job) { self.lock.lock(); self.afterResponse.push(job); self.lock.unlock(); }
+        fn dispatchAfterResponse(job: Job) { self.lock.lock(); self.afterResponse.push(job); self.afterCount.increment(); self.lock.unlock(); }
         fn runAfterResponse() {
+            if (self.afterCount.get() == 0) { return; }
             self.lock.lock();
+            self.afterCount.set(0);
             let jobs = self.afterResponse;
             self.afterResponse = new Array<Job>();
             self.lock.unlock();

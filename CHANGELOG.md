@@ -6,6 +6,10 @@ compiler versions it builds with.
 
 ## Unreleased
 
+- `runAfterResponse` returns at once when no job waits, without taking the
+  manager's lock or making a new list: the HTTP kernel calls it after every
+  request, on every thread.
+
 ## 0.3.4 (2026-12-09)
 
 - Needs grav 1.15.0 or later: with 1.14, the standard library's `Pool` and
