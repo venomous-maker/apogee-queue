@@ -6,6 +6,8 @@ compiler versions it builds with.
 
 ## Unreleased
 
+## 0.3.5 (2026-12-10)
+
 - `runAfterResponse` returns at once when no job waits, without taking the
   manager's lock or making a new list: the HTTP kernel calls it after every
   request, on every thread.
