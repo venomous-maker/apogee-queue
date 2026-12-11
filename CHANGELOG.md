@@ -6,6 +6,8 @@ compiler versions it builds with.
 
 ## Unreleased
 
+## 0.4.0 (2026-12-11)
+
 ### Requirements
 
 - Needs grav 1.17.0 or later.
