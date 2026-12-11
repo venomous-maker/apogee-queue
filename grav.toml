@@ -1,6 +1,6 @@
 name = "apogee-queue"
 lib = "src/all.grav"
-grav = ">=1.15.0"
+grav = ">=1.17.0"
 paths = ["src"]
 
 [dependencies]

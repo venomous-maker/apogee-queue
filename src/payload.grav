@@ -41,6 +41,8 @@ namespace apogee {
         public connection: string = ""
         public batchId: string = ""
         public pushedAt: long = 0
+        // The trace it was dispatched in (a W3C traceparent; "" for none).
+        public traceparent: string = ""
         public tags: Array<string>
         // The job's fields, as JSON.
         public data: JsonValue = null
@@ -64,7 +66,7 @@ namespace apogee {
         static entityKey: fn(any) -> string = null
 
         // ── encoding ────────────────────────────────────────────────────────────
-        static fn encode(job: Job, chain: Array<string> = new Array<string>(), chainCatch: string = "", batchId: string = "") -> string {
+        static fn encode(job: Job, chain: Array<string> = new Array<string>(), chainCatch: string = "", batchId: string = "", traceparent: string = "") -> string {
             let sb = new StringBuilder();
             let info = ClassInfo.of(job);
             sb.append("{\"uuid\":").append(Json.quote(Text.uuid()));
@@ -81,6 +83,7 @@ namespace apogee {
             sb.append(",\"connection\":").append(Json.quote(job.connectionName));
             sb.append(",\"batchId\":").append(Json.quote(batchId));
             sb.append(",\"pushedAt\":").appendInt(Time.nowMs());
+            if (traceparent != "") { sb.append(",\"traceparent\":").append(Json.quote(traceparent)); }
             sb.append(",\"tags\":[");
             for (i, t in job.tags()) { if (i > 0) { sb.append(","); } sb.append(Json.quote(t)); }
             sb.append("],\"data\":");
@@ -194,6 +197,7 @@ namespace apogee {
             p.connection = j.getString("connection", "");
             p.batchId = j.getString("batchId", "");
             p.pushedAt = j.getLong("pushedAt", 0);
+            p.traceparent = j.getString("traceparent", "");
             if (j.has("tags")) { for (t in j.get("tags").asArray()) { p.tags.push(t.asString()); } }
             p.data = j.has("data") ? j.get("data") : Json.object();
             if (j.has("chain")) { for (c in j.get("chain").asArray()) { p.chain.push(c.toJson()); } }

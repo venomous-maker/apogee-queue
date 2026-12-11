@@ -168,6 +168,28 @@ The loop stops on any of these:
 `w.stats` counts processed, failed and released jobs, with average runtime by
 job.
 
+### Running out of time, and tracing
+
+`self.context()` in a job is the attempt's `Context` (grav 1.17): it ends at
+the job's timeout. A job that hands it to what it waits on stops when its time
+is up, instead of running on unseen after the worker has given up on it:
+
+```typescript
+fn handle(pool: Pool) {
+    pool.with(self.context(), fn(c: Connection) { ... })      // grav-db
+    Fetch.withContext(self.context()).post(url, body)          // apogee-http-client
+    if (!self.context().sleep(500)) { return }                 // ended while waiting
+}
+```
+
+With a tracer exporting spans (grav 1.17's `std/sys/trace`), dispatching inside a
+span (an HTTP request, say) records a `publish <queue>` producer span, and the
+payload carries its `traceparent`. The worker runs each attempt in a
+`process <queue>` consumer span that continues that trace, with the job's name,
+attempt and message id; a job dispatched outside a span starts a trace of its
+own. Database, Redis and HTTP calls the job makes are spans inside it. A failed
+attempt marks its span failed.
+
 ## Middleware
 
 ```typescript

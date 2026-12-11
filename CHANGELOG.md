@@ -6,6 +6,25 @@ compiler versions it builds with.
 
 ## Unreleased
 
+### Requirements
+
+- Needs grav 1.17.0 or later.
+
+### Jobs
+
+- `job.context()`: the attempt's `Context`, which ends at the job's timeout (and
+  is cancelled when the worker gives up on it). A job that passes it to database,
+  Redis or HTTP calls, or sleeps on it, stops when its time is up instead of
+  running on unseen on the abandoned runner thread.
+
+### Tracing
+
+- Dispatching inside a span records a `publish <queue>` producer span and puts
+  its `traceparent` in the payload. Workers run each attempt in a
+  `process <queue>` consumer span continuing that trace (a trace of its own when
+  there was none), with messaging attributes, the job's name and attempt, and
+  failed when the attempt fails. Workers with no exporter run as before.
+
 ## 0.3.5 (2026-12-10)
 
 - `runAfterResponse` returns at once when no job waits, without taking the

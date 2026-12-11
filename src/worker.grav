@@ -223,24 +223,44 @@ namespace apogee {
                 self.stats.failed += 1;
                 return;
             }
+            // With a tracer exporting spans: the attempt is a consumer span,
+            // continuing the trace the job was dispatched in.
+            let tr = Tracer.global();
+            if (!tr.isEnabled()) { self.attempt(connection, driver, reserved, p, options, ""); return; }
+            let span = tr.startFrom("process " + reserved.queue, "consumer", p.traceparent);
+            span.setAttribute("messaging.system", "apogee-queue").setAttribute("messaging.operation.type", "process")
+                .setAttribute("messaging.destination.name", reserved.queue).setAttribute("messaging.message.id", reserved.id)
+                .setAttribute("apogee.queue.job", p.displayName).setAttribute("apogee.queue.attempt", reserved.attempts);
+            try {
+                let failed = self.attempt(connection, driver, reserved, p, options, span.traceparent());
+                if (failed != null) { span.recordError(failed); }
+            } catch (e: Exception) { span.recordError(e); span.end(); throw e; }
+            span.end();
+        }
+        // The rest of process(): an attempt at a job whose payload was read. The
+        // exception that failed or released it (null when it ran, or was let go
+        // without one).
+        private fn attempt(connection: string, driver: QueueDriver, reserved: ReservedJob, p: Payload, options: WorkerOptions, traceparent: string) -> Exception {
             let name = p.displayName;
             let maxTries = p.maxTries > 0 ? p.maxTries : options.tries;
             self.manager.fire(new JobProcessing(connection, reserved.queue, name, reserved.id, reserved.attempts).carrying(reserved.payload));
             if (maxTries > 0 && reserved.attempts > maxTries) {
-                self.failJob(connection, driver, reserved, p, null, new MaxAttemptsExceededException(name + " has been attempted too many times (${maxTries})"));
-                return;
+                let e = new MaxAttemptsExceededException(name + " has been attempted too many times (${maxTries})");
+                self.failJob(connection, driver, reserved, p, null, e);
+                return e;
             }
             if (p.retryUntil > 0 && Time.now() > p.retryUntil) {
-                self.failJob(connection, driver, reserved, p, null, new MaxAttemptsExceededException(name + " is past its retryUntil"));
-                return;
+                let e = new MaxAttemptsExceededException(name + " is past its retryUntil");
+                self.failJob(connection, driver, reserved, p, null, e);
+                return e;
             }
             let job: Job = null;
             try { job = JobCodec.rebuild(p); }
             catch (e: ModelNotFoundException) {
-                if (p.data.has("deleteWhenMissingModels") && p.data.get("deleteWhenMissingModels").asBool()) { driver.delete(reserved); self.finishedOne(p, true); return; }
+                if (p.data.has("deleteWhenMissingModels") && p.data.get("deleteWhenMissingModels").asBool()) { driver.delete(reserved); self.finishedOne(p, true); return null; }
                 self.failJob(connection, driver, reserved, p, null, e);
-                return;
-            } catch (e: Exception) { self.failJob(connection, driver, reserved, p, null, e); return; }
+                return e;
+            } catch (e: Exception) { self.failJob(connection, driver, reserved, p, null, e); return e; }
             let state = new JobState();
             state.id = reserved.id;
             state.attempts = reserved.attempts;
@@ -253,7 +273,7 @@ namespace apogee {
 
             let started = Time.nowMs();
             let timeout = p.timeout > 0 ? p.timeout : options.timeout;
-            let error = self.runHandle(job, timeout);
+            let error = self.runHandle(job, timeout, traceparent);
             let ms = Time.nowMs() - started;
             self.say(options, name, error == null && state.failure == null ? (state.released ? "RELEASED" : "DONE") : "FAIL", ms);
 
@@ -265,9 +285,9 @@ namespace apogee {
                 self.manager.fire(new JobTimedOut(connection, reserved.queue, name, reserved.id));
                 if (p.failOnTimeout || reserved.attempts >= maxTries) { self.failJob(connection, driver, reserved, p, job, error); }
                 else { self.releaseJob(connection, driver, reserved, p, job, error, options); }
-                return;
+                return error;
             }
-            if (state.failure != null) { self.failJob(connection, driver, reserved, p, job, state.failure); return; }
+            if (state.failure != null) { self.failJob(connection, driver, reserved, p, job, state.failure); return state.failure; }
             if (error != null) {
                 self.manager.fire(new JobExceptionOccurred(connection, reserved.queue, name, reserved.id, error));
                 let tooManyExceptions = false;
@@ -277,13 +297,13 @@ namespace apogee {
                 }
                 if ((maxTries > 0 && reserved.attempts >= maxTries) || tooManyExceptions) { self.failJob(connection, driver, reserved, p, job, error); }
                 else { self.releaseJob(connection, driver, reserved, p, job, error, options); }
-                return;
+                return error;
             }
             if (state.released) {
                 driver.release(reserved, state.releaseDelay);
                 self.stats.released += 1;
                 self.manager.fire(new JobReleased(connection, reserved.queue, name, reserved.id, state.releaseDelay).carrying(reserved.payload));
-                return;
+                return null;
             }
             driver.delete(reserved);
             self.record(name, ms);
@@ -295,23 +315,31 @@ namespace apogee {
             if (p.maxExceptions > 0) { self.manager.cache.forget("job-exceptions:" + p.uuid); }
             if (job.uniqueId() != "" && !job.uniqueUntilProcessing()) { self.manager.cache.forget(QueueManager.uniqueKey(job)); }
             self.finishedOne(p, false);
+            return null;
         }
         // Runs the job's middleware and handle() in a scope of its own; the exception it threw, or null.
-        private fn runHandle(job: Job, timeoutSeconds: int) -> Exception {
+        private fn runHandle(job: Job, timeoutSeconds: int, traceparent: string = "") -> Exception {
             let container = self.manager.container;
             let failure = new Array<Exception>();
+            // The attempt's Context: it ends at the job's timeout (job.context()).
+            let ctx = timeoutSeconds > 0 ? Context.withTimeout((timeoutSeconds as long) * 1000) : Context.withCancel();
+            if (job.state != null) { job.state.context = ctx; }
+            let runsElsewhere = timeoutSeconds > 0;
             let body = fn() {
+                // (spans are per thread: on the runner's, the attempt's span is continued)
+                let inner: Span = runsElsewhere && traceparent != "" ? Tracer.global().startFrom("handle " + job.displayName(), "internal", traceparent) : null;
                 let scope = container.scope();
                 try {
                     scope.provideNamed(nameof(Job), job);
                     Worker.throughMiddleware(job, job.middleware(), 0, fn(j: Job) { scope.call(j, "handle"); });
-                } catch (e: Exception) { failure.push(e); }
-                finally { scope.dispose(); }
+                } catch (e: Exception) { failure.push(e); if (inner != null) { inner.recordError(e); } }
+                finally { scope.dispose(); if (inner != null) { inner.end(); } }
             };
             if (timeoutSeconds <= 0) { body(); }
             else {
                 if (self.runner == null) { self.runner = new JobRunner(); }
                 if (!self.runner.run(body, (timeoutSeconds as long) * 1000)) {
+                    ctx.cancel("the job timed out");
                     return new TimeoutExceededException(job.displayName() + " took longer than ${timeoutSeconds} second(s)");
                 }
             }

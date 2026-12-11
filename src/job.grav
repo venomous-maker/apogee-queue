@@ -59,6 +59,14 @@ namespace apogee {
         fn withTimeout(seconds: int) -> Job { self.timeout = seconds; return self; }
         fn withBackoff(seconds: Array<int>) -> Job { self.backoff = seconds; return self; }
 
+        // ── while it runs ──────────────────────────────────────────────────────
+        // This attempt's Context: it ends at the job's timeout. Hand it to what the
+        // job waits on (pool.with(self.context(), ...) in grav-db and grav-redis,
+        // Fetch.withContext, ctx.sleep), or check it between steps, so a job that
+        // runs out of time stops instead of running on unseen. Outside a worker,
+        // one that never ends.
+        fn context() -> Context { return self.state == null || self.state.context == null ? Context.background() : self.state.context; }
+
         // ── what a job may override ────────────────────────────────────────────
         // A key for unique jobs: while one with this key is queued (or running),
         // dispatching another does nothing. "" (the default): not unique.
@@ -112,6 +120,8 @@ namespace apogee {
         public failure: Exception = null
         public batchId: string = ""
         public batches: BatchRepository = null
+        // The attempt's Context (see Job.context()).
+        public context: Context = null
         constructor() {}
     }
 

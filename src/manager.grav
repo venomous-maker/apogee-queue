@@ -179,8 +179,19 @@ namespace apogee {
                 chainPayloads.push(JobCodec.encode(r));
             }
             let catchPayload = catchJob == null ? "" : JobCodec.encode(catchJob);
-            let payload = JobCodec.encode(job, chainPayloads, catchPayload, batchId);
-            let id = driver.push(q, payload, job.delaySeconds);
+            // Inside a span of Tracer.global(): a producer span, whose traceparent
+            // the job carries so its run continues the same trace.
+            let tr = Tracer.global();
+            let span: Span = tr.isEnabled() && tr.currentSpan() != null ? tr.start("publish " + q, "producer") : null;
+            let payload = JobCodec.encode(job, chainPayloads, catchPayload, batchId, span == null ? "" : span.traceparent());
+            let id = "";
+            try { id = driver.push(q, payload, job.delaySeconds); }
+            catch (e: Exception) { if (span != null) { span.recordError(e); span.end(); } throw e; }
+            if (span != null) {
+                span.setAttribute("messaging.system", "apogee-queue").setAttribute("messaging.operation.type", "send")
+                    .setAttribute("messaging.destination.name", q).setAttribute("messaging.message.id", id)
+                    .setAttribute("apogee.queue.job", job.displayName()).end();
+            }
             self.fire(new JobQueued(conn, q, job.displayName(), id).carrying(payload));
             return id;
         }

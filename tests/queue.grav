@@ -468,3 +468,71 @@ test "workers sharing a cache pause and continue together" {
     Worker.signalRestart(q.cache)
     t.join()
 }
+
+// Waits for its context instead of sleeping blindly: it stops at its timeout.
+class Patient extends Job {
+    constructor() {}
+    fn handle() {
+        let ctx = self.context()
+        let left = ctx.remainingMs()
+        let ended = !ctx.sleep(10000)
+        Trace.add("patient ${left > 0 && left <= 1000} ${ended}")
+    }
+}
+class Traced extends Job {
+    constructor() {}
+    fn handle() {
+        let s = Tracer.global().currentSpan()
+        Trace.add(s == null ? "no span" : "in ${s.name}")
+    }
+}
+
+test "a job's context ends at its timeout, so a job that waits on it stops" {
+    let q = manager()
+    let j = new Patient()
+    j.timeout = 1
+    j.tries = 1
+    q.dispatch(j)
+    let t0 = Time.monotonicMs()
+    drain(q)
+    Time.sleepMs(100)                                           // (the attempt notices its context ended)
+    assertEq(Trace.text(), "patient true true")
+    assert(Time.monotonicMs() - t0 < 4000, "it did not sleep its 10 s")
+    assertEq(new Patient().context().isCancelled(), false)      // outside a worker: one that never ends
+}
+
+test "a job dispatched in a span runs in a consumer span of the same trace" {
+    let q = manager()
+    let mem = new MemorySpanExporter()
+    let tr = Tracer.global().setExporter(mem)
+    tr.span("checkout", fn(s: Span) { q.dispatch(new Traced()) })
+    q.dispatch(new Traced())                                    // no span: a trace of its own
+    drain(q)
+    tr.flush()
+    tr.setExporter(null)
+    // (jobs run on the timeout runner's thread: a span there continues the attempt's)
+    assertEq(Trace.text(), "in handle Traced,in handle Traced")
+    let spans = mem.taken()
+    let names = new Array<string>()
+    for (s in spans) { names.push("${s.kind}:${s.name}") }
+    names.sortBy(fn(a: string, b: string) -> int { return Str.compare(a, b) })
+    assertEq(Str.join(names, ","), "consumer:process default,consumer:process default,internal:checkout,internal:handle Traced,internal:handle Traced,producer:publish default")
+    let checkout: Span = null
+    let publish: Span = null
+    let consumers = new Array<Span>()
+    let handles = new Array<Span>()
+    for (s in spans) {
+        if (s.name == "checkout") { checkout = s }
+        else if (s.kind == "producer") { publish = s }
+        else if (s.kind == "consumer") { consumers.push(s) }
+        else { handles.push(s) }
+    }
+    assertEq(publish.parentId, checkout.spanId)
+    let linked = consumers[0].traceId() == checkout.traceId() ? consumers[0] : consumers[1]
+    let other = consumers[0].traceId() == checkout.traceId() ? consumers[1] : consumers[0]
+    assertEq(linked.parentId, publish.spanId)
+    assert(other.traceId() != checkout.traceId(), "the job dispatched outside a span starts its own trace")
+    assertEq(linked.attribute("apogee.queue.job"), "Traced")
+    assertEq(linked.attribute("messaging.destination.name"), "default")
+    for (h in handles) { assert(h.parentId == linked.spanId || h.parentId == other.spanId, "a handle span is its attempt's child") }
+}
