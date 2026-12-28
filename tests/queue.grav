@@ -1,9 +1,11 @@
 // apogee-queue's tests: payloads, sync and memory dispatch, workers (retries,
 // backoff, failures, release/delete/fail from a job, timeouts, limits),
 // middleware, chains, batches, unique jobs, queued listeners, the fake, and
-// the Redis (REDIS_URL, default redis://127.0.0.1:6379/9) and SQLite drivers
-// under concurrent workers.
+// the Redis and SQLite drivers under concurrent workers. The Redis test starts
+// a redis-server of its own on a free port (it must be on PATH), or uses the
+// one REDIS_URL names.
 import "std"
+import "std/net"
 import "grav-redis"
 import "grav-db"
 import "../src/all.grav"
@@ -286,6 +288,78 @@ test "batches: progress, then/catch/finally, allowFailures" {
     assertEq(Trace.text(), "part1:,part2:,then anyway")
 }
 
+test "chains, batches and backoffs written out, without an array" {
+    let q = manager()
+    q.chain(new Step("a"), new Step("b"), new Hello("c")).dispatch()
+    q.batch(new BatchPart(1), new BatchPart(2)).name("two").dispatch()
+    assertEq(q.bulk(new Step("d"), new Hello("e")).size(), 2)
+    drain(q)
+    assertEq(Trace.text(), "a,part1:two,part2:two,d,hello e,b,hello c")
+    let more: Array<Job> = [new Step("x"), new Step("y")]
+    Trace.reset()
+    q.chain(...more).dispatch()
+    q.chain([new Step("p"), new Step("q")]).dispatch()          // (an array, as before)
+    drain(q)
+    assertEq(Trace.text(), "x,p,y,q")
+    assertEq("${new Step("z").withBackoff(5, 30).backoff} ${new Step("z").withBackoff([1, 2]).backoff}", "[5, 30] [1, 2]")
+}
+
+test "concurrent workers' stats: counts and runtimes by job, summed" {
+    let q = manager()
+    for (i in 0..12) { q.dispatch(new Counted()) }
+    let o = quiet(); o.stopWhenEmpty = true
+    let w = q.worker()
+    w.workConcurrently(3, "memory", ["default"], o)
+    let name = new Counted().displayName()
+    assertEq("${w.stats.processed} ${w.stats.counts.getOr(name, 0)} ${w.stats.runtime.containsKey(name)}", "12 12 true")
+}
+
+test "a signal stops every concurrent worker" {
+    let q = manager()
+    let o = quiet(); o.trapSignals = true
+    // (the workers' parent is on the main thread, as in queue:work: the system gives it the signal)
+    let done = new AtomicBool()
+    let t = Thread.spawn(fn() {
+        Time.sleepMs(300)
+        Process.kill(OS.pid(), Process.SIGTERM())
+        for (i in 0..250) { if (done.get()) { return }; Time.sleepMs(20) }
+        Worker.signalRestart(q.cache)                           // (so a failure does not leave them running)
+    })
+    let t0 = Time.monotonicMs()
+    let code = q.worker().workConcurrently(3, "memory", ["default"], o)
+    let ms = Time.monotonicMs() - t0
+    done.set(true)
+    t.join()
+    for (s in [Process.SIGTERM(), Process.SIGINT(), Process.SIGQUIT(), Process.SIGUSR2(), 18]) { Process.untrapSignal(s) }
+    assertEq(code, 0)
+    assert(ms < 5000, "all three stopped on one SIGTERM")
+}
+
+// Its first pop fails, as when a server goes away; the rest find nothing.
+class BrokenOnce implements QueueDriver {
+    private pops: AtomicInt = new AtomicInt(0)
+    constructor() {}
+    fn name() -> string { return "broken" }
+    fn push(queue: string, payload: string, delaySeconds: long) -> string { return "" }
+    fn pop(queue: string, retryAfter: long) -> ReservedJob {
+        if (self.pops.increment() == 1) { throw new IOError("connection lost") }
+        return null
+    }
+    fn delete(job: ReservedJob) {}
+    fn release(job: ReservedJob, delaySeconds: long) {}
+    fn size(queue: string) -> long { return 0 }
+    fn clear(queue: string) -> long { return 0 }
+}
+
+test "a concurrent worker that dies is reported, not waited for" {
+    let q = manager()
+    q.addConnection("broken", new BrokenOnce())
+    let o = quiet(); o.stopWhenEmpty = true
+    let said = ""
+    try { q.worker().workConcurrently(3, "broken", ["default"], o) } catch (e: StateError) { said = e.message() }
+    assert(Str.contains(said, "connection lost"), said)
+}
+
 test "unique jobs are queued once until they run" {
     let q = manager()
     assertEq("${q.dispatch(new Unique("report")) != ""} ${q.dispatch(new Unique("report"))} ${q.dispatch(new Unique("other")) != ""}", "true  true")
@@ -336,11 +410,39 @@ test "the fake records instead of running" {
     assertEq("${caught} ${Trace.text()} ${q.size()}", "true  0")
 }
 
-fn redisUrl() -> string { let u = env("REDIS_URL"); return u == "" ? "redis://127.0.0.1:6379/9" : u }
+// The redis-server the test runs against: REDIS_URL's, or one of its own.
+class RedisServer {
+    public url: string = env("REDIS_URL")
+    private child: Child = null
+    private dir: string = ""
+    constructor() {
+        if (self.url != "") { return }
+        self.dir = Path.combine(Dir.temp(), "apogee-queue-redis-${OS.pid()}")
+        Dir.create(self.dir)
+        let port = Net.freePort()
+        self.child = new Command("redis-server").args(["--port", "${port}", "--bind", "127.0.0.1", "--save", "", "--appendonly", "no",
+            "--dir", self.dir, "--logfile", "log"]).spawn()
+        let until = Time.monotonicMs() + 10000
+        while (!Net.isReachable("127.0.0.1", port, 200)) {
+            if (Time.monotonicMs() > until) { self.stop(); throw new StateError("redis-server did not start on ${port}") }
+            Time.sleepMs(20)
+        }
+        self.url = "redis://127.0.0.1:${port}/9"
+    }
+    fn stop() {
+        if (self.child == null) { return }
+        self.child.kill()
+        self.child.wait()
+        self.child = null
+        Dir.removeAll(self.dir)
+    }
+}
 
 test "the Redis driver: delays, releases, reservations that lapse, many workers at once" {
     let q = manager()
-    let driver = RedisQueueDriver.open(redisUrl(), 8, "test-queues:")
+    let server = new RedisServer()
+    defer server.stop()
+    let driver = RedisQueueDriver.open(server.url, 8, "test-queues:")
     q.addConnection("redis", driver)
     q.defaultConnection = "redis"
     driver.clear("default")
