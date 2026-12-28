@@ -438,11 +438,9 @@ class RedisServer {
     }
 }
 
-test "the Redis driver: delays, releases, reservations that lapse, many workers at once" {
+fn redisDriver(url: string) {
     let q = manager()
-    let server = new RedisServer()
-    defer server.stop()
-    let driver = RedisQueueDriver.open(server.url, 8, "test-queues:")
+    let driver = RedisQueueDriver.open(url, 8, "test-queues:")
     q.addConnection("redis", driver)
     q.defaultConnection = "redis"
     driver.clear("default")
@@ -474,6 +472,10 @@ test "the Redis driver: delays, releases, reservations that lapse, many workers 
     assertEq("${Trace.counter.get()} ${driver.size("default")} ${driver.reservedSize("default")}", "400 0 0")
     print("  (400 Redis jobs on 8 threads: ${sw.elapsedMs()} ms)")
     driver.clear("default")
+}
+test "the Redis driver: delays, releases, reservations that lapse, many workers at once" {
+    let server = new RedisServer()
+    try { redisDriver(server.url) } finally { server.stop() }    // (stopped when an assertion fails too)
 }
 
 test "the database driver (SQLite): claims, releases, failures in a table" {
