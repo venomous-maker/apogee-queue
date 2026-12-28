@@ -87,10 +87,13 @@ queue.dispatchSync(job)                   // now, in this thread
 queue.dispatchIf(cond, job)  queue.dispatchUnless(cond, job)  queue.later(30, job)
 queue.dispatchAfterResponse(job)          // once the HTTP response is out (the kernel calls runAfterResponse())
 queue.bulk(jobs)                          // one RPUSH on Redis, one transaction in SQL
-queue.chain([new Fetch(url), new Parse(), new Store()]).onQueue("etl").catch(new ReportFailure()).dispatch()
+queue.chain(new Fetch(url), new Parse(), new Store()).onQueue("etl").catch(new ReportFailure()).dispatch()
 let b = queue.batch(jobs).name("import").then(new Done()).catch(new Failed()).finally(new Cleanup()).allowFailures().dispatch()
 queue.findBatch(b.id).progress()          // 0..100
 ```
+
+`chain`, `batch` and `bulk` take the jobs written out, an array spread into the
+call (`queue.chain(...jobs)`), or the array itself. So does `withBackoff(10, 60, 300)`.
 
 The `sync` connection is the default until you choose another. It runs jobs
 as they're dispatched and passes their exceptions to the caller, as Laravel's
@@ -140,6 +143,11 @@ w.work("redis", ["high", "default"], o)            // queues in priority order
 w.workConcurrently(8, "redis", ["default"], o)     // 8 threads in this process
 Worker.signalRestart(queue.cache)                  // queue:restart: every worker stops after its job
 ```
+
+**Many threads:** `stop()`, pausing and signals on the worker reach every thread
+of `workConcurrently`, and its `stats` are the sums of theirs. A thread that ends
+on an exception (its Redis went away) does not stop the others. The exception is
+thrown, as a `StateError`, once they have all stopped.
 
 For each job, the worker:
 
@@ -254,6 +262,8 @@ queue.assertBatched(fn(b: PendingBatch) -> bool { return b.batchName == "import"
 grav test tests/queue.grav
 ```
 
-The Redis tests need a server at `REDIS_URL` (by default
-`redis://127.0.0.1:6379/9`). Under 8 worker threads, 400 Redis jobs take
-about 100 ms.
+The Redis test starts a `redis-server` of its own on a free port, or uses the
+one `REDIS_URL` names. Under 8 worker threads, 400 Redis jobs take about 150 ms.
+
+`grav run bench/queue.grav -- [encode|decode|work|all] [n]` times encoding a job,
+rebuilding it, and a worker's whole turn on the memory driver.
