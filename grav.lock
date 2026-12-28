@@ -1,8 +1,8 @@
 # grav.lock: exact commits of the installed dependencies (generated; commit this file)
-apogee-support = { source = "github.com/venomous-maker/apogee-support", version = "v0.2.1", commit = "f50919992a58fa5effdd8996d63e571acb0d5c87" }
-apogee-container = { source = "github.com/venomous-maker/apogee-container", version = "v0.2.1", commit = "3f1b948d5a2be9d90b5487122685557ebd42fbb1" }
-apogee-events = { source = "github.com/venomous-maker/apogee-events", version = "v0.2.1", commit = "735018b14dab9d3eab0e5d0c9f9c9e085ed2d632" }
-grav-cache = { source = "github.com/venomous-maker/grav-cache", version = "v0.2.5", commit = "9d4cd222d7293ba0c6d8ac5d84f3022cc8519eb3" }
-grav-orbit = { source = "github.com/venomous-maker/grav-orbit", version = "v0.3.2", commit = "fe3108976c034e37524745b2747550a152ffe583" }
-grav-redis = { source = "github.com/venomous-maker/grav-redis", version = "v0.2.2", commit = "d106c93e198e605d898833211723b70e6b80a8fb" }
-grav-db = { source = "github.com/venomous-maker/grav-db", version = "v0.2.2", commit = "d79ea8aa8b7482b77a9c70890443c4c43d5be6d4" }
+apogee-support = { source = "github.com/venomous-maker/apogee-support", version = "v0.3.0", commit = "596cdc82361771e13d4ed92446e324f6d7c9b34e" }
+apogee-container = { source = "github.com/venomous-maker/apogee-container", version = "v0.3.0", commit = "5b19d867be18c13507997a4942d7c330fb436877" }
+apogee-events = { source = "github.com/venomous-maker/apogee-events", version = "v0.3.0", commit = "f3356c0cdfd5c1a07eeab0918fcb15431044a602" }
+grav-cache = { source = "github.com/venomous-maker/grav-cache", version = "v0.3.0", commit = "1f08d6b8c3d403ae9634e285f711e1d58d04c4e2" }
+grav-orbit = { source = "github.com/venomous-maker/grav-orbit", version = "v0.5.0", commit = "7e0f18a7ec51c2e4be66f4c40c8d1bb6b49662d0" }
+grav-redis = { source = "github.com/venomous-maker/grav-redis", version = "v0.4.0", commit = "b9604ad883e90884dc7ace6ea919633643be7856" }
+grav-db = { source = "github.com/venomous-maker/grav-db", version = "v0.5.0", commit = "5a27c7cb2290299e3a0e06619d5615eccc295d00" }
