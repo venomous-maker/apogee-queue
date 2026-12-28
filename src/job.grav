@@ -58,6 +58,8 @@ namespace apogee {
         fn withTries(n: int) -> Job { self.tries = n; return self; }
         fn withTimeout(seconds: int) -> Job { self.timeout = seconds; return self; }
         fn withBackoff(seconds: Array<int>) -> Job { self.backoff = seconds; return self; }
+        // The same, written out: withBackoff(10, 60, 300).
+        fn withBackoff(...seconds: int) -> Job { self.backoff = new Array<int>(); for (s in seconds) { self.backoff.push(s); } return self; }
 
         // ── while it runs ──────────────────────────────────────────────────────
         // This attempt's Context: it ends at the job's timeout. Hand it to what the

@@ -134,10 +134,16 @@ namespace apogee {
             for (i, j in jobs) { self.fire(new JobQueued(conn, q, j.displayName(), i < ids.size() ? ids[i] : "").carrying(payloads[i])); }
             return ids;
         }
-        // A chain: each job runs after the one before it succeeds.
+        fn bulk(...jobs: Job) -> Array<string> { return self.bulk(QueueManager.listOf(...jobs)); }
+        // A chain: each job runs after the one before it succeeds. Written out,
+        // chain(new Fetch(url), new Parse()), or as an array.
+        fn chain(...jobs: Job) -> PendingChain { return new PendingChain(self, QueueManager.listOf(...jobs)); }
         fn chain(jobs: Array<Job>) -> PendingChain { return new PendingChain(self, jobs); }
         // A batch: jobs run in any order, tracked together.
+        fn batch(...jobs: Job) -> PendingBatch { return new PendingBatch(self, QueueManager.listOf(...jobs)); }
         fn batch(jobs: Array<Job>) -> PendingBatch { return new PendingBatch(self, jobs); }
+        // (a variadic parameter is only lent: the jobs are kept in an array of their own)
+        private static fn listOf(...jobs: Job) -> Array<Job> { let out = new Array<Job>(); out.reserve(jobs.length); for (j in jobs) { out.push(j); } return out; }
         fn findBatch(id: string) -> Batch { return self.batches.find(id); }
 
         // (the shared path: unique locks, the fake, sync, then the driver)
