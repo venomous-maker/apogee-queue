@@ -1,0 +1,67 @@
+// How long the queue's own work takes: encoding a job, reading it back, and a
+// worker's whole turn, on the memory driver.
+//
+//   grav run bench/queue.grav -- [encode|decode|work|all] [n]
+import "std"
+import { Container } from "apogee-container"
+import { Moment } from "apogee-support"
+import "../src/all.grav"
+use apogee.*
+
+@Shape class BenchAddress { public city: string = "Nairobi"  public zip: long = 100  constructor() {} }
+
+class BenchJob extends Job {
+    public userId: long = 0
+    public email: string = ""
+    public total: double = 0.0
+    public items: Array<string> = new Array<string>()
+    public meta: HashMap<string, any> = new HashMap<string, any>()
+    public address: BenchAddress = null
+    public placed: Moment = null
+    static done: AtomicInt = new AtomicInt(0)
+    constructor(userId: long = 0) { self.userId = userId }
+    fn tags() -> Array<string> { return ["user:${self.userId}"] }
+    fn handle() { BenchJob.done.increment() }
+}
+
+fn sample(i: int) -> BenchJob {
+    let j = new BenchJob(i as long)
+    j.email = "user${i}@example.com"; j.total = 1250.5
+    j.items = ["sku-1", "sku-2", "sku-3"]
+    j.meta = {"plan": "pro", "seats": 5}
+    j.address = new BenchAddress()
+    j.placed = Moment.fromUnix(1790000000)
+    return j
+}
+
+fn main(args: Array<string>) {
+    let what = args.isEmpty() ? "all" : args[0]
+    let n = args.size() > 1 ? Integer.parseOr(args[1], 20000) as int : 20000
+    let t0 = Time.monotonicMs()
+    if (what == "encode" || what == "all") {
+        let j = sample(1)
+        let bytes: long = 0
+        t0 = Time.monotonicMs()
+        for (i in 0..n) { bytes += JobCodec.encode(j).length as long }
+        print("encode ${n}: ${Time.monotonicMs() - t0} ms (${bytes / (n as long)} bytes each)")
+    }
+    if (what == "decode" || what == "all") {
+        let raw = JobCodec.encode(sample(1))
+        let sum: long = 0
+        t0 = Time.monotonicMs()
+        for (i in 0..n) { sum += (JobCodec.rebuild(JobCodec.read(raw)) as BenchJob).userId }
+        print("decode ${n}: ${Time.monotonicMs() - t0} ms (${sum})")
+    }
+    if (what == "work" || what == "all") {
+        let q = new QueueManager(new Container())
+        q.addConnection("memory", new MemoryQueueDriver())
+        q.defaultConnection = "memory"
+        t0 = Time.monotonicMs()
+        for (i in 0..n) { q.dispatch(sample(i)) }
+        let pushed = Time.monotonicMs() - t0
+        let o = new WorkerOptions(); o.stopWhenEmpty = true; o.memoryMb = 0
+        t0 = Time.monotonicMs()
+        q.worker().work("memory", ["default"], o)
+        print("work ${n}: dispatch ${pushed} ms, run ${Time.monotonicMs() - t0} ms (${BenchJob.done.get()} done)")
+    }
+}
