@@ -6,6 +6,35 @@ compiler versions it builds with.
 
 ## Unreleased
 
+### Requirements
+
+- Needs grav 1.24.0 or later (variadic methods).
+
+### Dispatching
+
+- `queue.chain(new Fetch(url), new Parse())`, `queue.batch(...)`, `queue.bulk(...)`
+  and `job.withBackoff(10, 60)`: the items written out, or spread from an array
+  (`chain(...jobs)`), beside the forms that take an `Array`.
+- Encoding a job runs 7% fewer instructions.
+
+### Workers
+
+- **Fixed: a signal stopped only one thread of `workConcurrently`** (`queue:work
+  --threads=N`): whichever thread read SIGTERM stopped, and the others worked on
+  until they were killed. The parent reads signals now, for all of them.
+- **Fixed: `workConcurrently` waited for ever for a thread that ended on an
+  exception.** The others work on, and the exception is thrown (a `StateError`)
+  when they have stopped.
+- `workConcurrently` adds up `stats.counts` and `stats.runtime` too, so
+  `averageMs(name)` works after it. It gave 0.
+- `shouldQuit` and `paused` are properties over atomics: they were plain fields
+  read and written by several threads.
+
+### Tests
+
+- The Redis test starts its own `redis-server`. Without `REDIS_URL` it used
+  database 9 of whatever ran on port 6379.
+
 ## 0.4.0 (2026-12-11)
 
 ### Requirements

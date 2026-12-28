@@ -89,12 +89,19 @@ namespace apogee {
     class Worker {
         public manager: QueueManager
         public stats: WorkerStats
-        // Set to stop after the job in hand.
-        public shouldQuit: bool = false
-        public paused: bool = false
+        // Set to stop after the job in hand (from any thread).
+        get shouldQuit() -> bool { return self.quit.get(); }
+        set shouldQuit(on: bool) { self.quit.set(on); }
+        // Set to run no more jobs until it is cleared (from any thread).
+        get paused() -> bool { return self.held.get(); }
+        set paused(on: bool) { self.held.set(on); }
         public exitCode: int = 0
         // The exception of the last sync job that failed.
         public lastError: Exception = null
+        private quit: AtomicBool = new AtomicBool()
+        private held: AtomicBool = new AtomicBool()
+        // One of workConcurrently()'s: signals are its parent's to read.
+        private isMember: bool = false
         private runner: JobRunner = null
         private startedAt: long = 0
 
@@ -125,14 +132,15 @@ namespace apogee {
             self.shouldQuit = false;
             self.exitCode = 0;
             Worker.threadStarting();
-            if (options.trapSignals) { Process.trapSignals([Process.SIGTERM(), Process.SIGINT(), Process.SIGQUIT(), Process.SIGUSR2(), 18]); }
+            let signals = options.trapSignals && !self.isMember;
+            if (signals) { Worker.trap(); }
             let restartAtStart = self.restartStamp();
             let jobs = 0;
             self.manager.fire(new WorkerStarting(options.name, conn, Str.join(qs, ",")));
             let pauseCheckedAt: long = 0;
             let cachePaused = false;
             while (!self.shouldQuit) {
-                if (options.trapSignals) { self.readSignals(); }
+                if (signals) { self.readSignals(); }
                 // (the shared pause flag, read at most once a second)
                 if (Time.monotonicMs() - pauseCheckedAt >= 1000) {
                     pauseCheckedAt = Time.monotonicMs();
@@ -151,6 +159,7 @@ namespace apogee {
             if (self.runner != null) { self.runner.close(); self.runner = null; }
             return self.exitCode;
         }
+        private static fn trap() { Process.trapSignals([Process.SIGTERM(), Process.SIGINT(), Process.SIGQUIT(), Process.SIGUSR2(), 18]); }
         private fn readSignals() {
             let s = Process.signalReceived();
             if (s == Process.SIGTERM() || s == Process.SIGINT() || s == Process.SIGQUIT()) { self.shouldQuit = true; }
@@ -172,32 +181,40 @@ namespace apogee {
 
         // `threads` workers in this process (each its own thread), sharing the
         // manager; returns when they all stop. Their stats are summed into this one's.
+        // stop(), pausing and signals here reach all of them. When one ends on an
+        // exception (its Redis went away, say) the others work on, and it is
+        // thrown here once they have stopped.
         fn workConcurrently(threads: int, connection: string = "", queues: Array<string> = new Array<string>(), options: WorkerOptions = new WorkerOptions()) -> int {
             self.shouldQuit = false;
+            if (options.trapSignals) { Worker.trap(); }
             let workers = new Array<Worker>();
             let pool = new Array<Thread>();
+            let running = new AtomicInt(threads);
             for (i in 0..threads) {
                 let w = new Worker(self.manager);
+                w.isMember = true;
                 workers.push(w);
-                pool.push(Thread.spawn("queue-worker-${i}", fn() { w.work(connection, queues, options); }));
+                pool.push(Thread.spawn("queue-worker-${i}", fn() { try { w.work(connection, queues, options); } finally { running.decrement(); } }));
             }
-            // (a stop() on this worker reaches the others)
-            while (true) {
-                let alive = false;
-                for (w in workers) { if (!w.shouldQuit) { alive = true; } }
-                if (!alive) { break; }
-                if (self.shouldQuit) { for (w in workers) { w.stop(); } }
+            while (running.get() > 0) {
                 if (options.trapSignals) { self.readSignals(); }
+                for (w in workers) {
+                    if (self.shouldQuit) { w.stop(); }
+                    w.paused = self.paused;
+                }
                 Time.sleepMs(50);
             }
-            for (t in pool) { t.join(); }
+            let failure = "";
+            for (t in pool) { let f = t.joinResult(); if (failure == "") { failure = f; } }
             let code = 0;
             for (w in workers) {
                 self.stats.processed += w.stats.processed;
                 self.stats.failed += w.stats.failed;
                 self.stats.released += w.stats.released;
+                for (name in w.stats.counts.keys()) { self.record(name, w.stats.runtime.getOr(name, 0), w.stats.counts[name]); }
                 if (w.exitCode != 0) { code = w.exitCode; }
             }
+            if (failure != "") { throw new StateError("a queue worker stopped: " + failure); }
             return code;
         }
 
@@ -373,9 +390,9 @@ namespace apogee {
             self.finishedOne(p, true);
         }
         static fn describe(e: Exception) -> string { return e.kind() + ": " + e.message(); }
-        private fn record(name: string, ms: long) {
+        private fn record(name: string, ms: long, times: long = 1) {
             self.stats.runtime.put(name, self.stats.runtime.getOr(name, 0) + ms);
-            self.stats.counts.put(name, self.stats.counts.getOr(name, 0) + 1);
+            self.stats.counts.put(name, self.stats.counts.getOr(name, 0) + times);
         }
         private fn say(o: WorkerOptions, name: string, status: string, ms: long) {
             if (o.output == null) { return; }

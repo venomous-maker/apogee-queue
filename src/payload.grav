@@ -101,7 +101,7 @@ namespace apogee {
                 if (f.has("Transient") || !f.canGet() || !f.canSet() || Str.startsWith(f.typeName, "fn(")) { continue; }
                 if (!first) { sb.append(","); }
                 first = false;
-                sb.append(Json.quote(f.name)).append(":");
+                sb.append("\"").append(f.name).append("\":");               // (a field's name needs no escaping)
                 try { JobCodec.writeValue(sb, f.get(obj), depth + 1); }
                 catch (e: ValueError) { throw new ValueError("cannot queue the field '" + f.name + "' of " + info.name + ": " + e.message()); }
             }
