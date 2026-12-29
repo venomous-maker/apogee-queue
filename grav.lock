@@ -1,8 +1,8 @@
 # grav.lock: exact commits of the installed dependencies (generated; commit this file)
-apogee-support = { source = "github.com/venomous-maker/apogee-support", version = "v0.3.0", commit = "596cdc82361771e13d4ed92446e324f6d7c9b34e" }
-apogee-container = { source = "github.com/venomous-maker/apogee-container", version = "v0.3.0", commit = "5b19d867be18c13507997a4942d7c330fb436877" }
-apogee-events = { source = "github.com/venomous-maker/apogee-events", version = "v0.3.0", commit = "f3356c0cdfd5c1a07eeab0918fcb15431044a602" }
-grav-cache = { source = "github.com/venomous-maker/grav-cache", version = "v0.3.0", commit = "1f08d6b8c3d403ae9634e285f711e1d58d04c4e2" }
-grav-orbit = { source = "github.com/venomous-maker/grav-orbit", version = "v0.5.0", commit = "7e0f18a7ec51c2e4be66f4c40c8d1bb6b49662d0" }
-grav-redis = { source = "github.com/venomous-maker/grav-redis", version = "v0.4.0", commit = "b9604ad883e90884dc7ace6ea919633643be7856" }
-grav-db = { source = "github.com/venomous-maker/grav-db", version = "v0.5.0", commit = "5a27c7cb2290299e3a0e06619d5615eccc295d00" }
+apogee-support = { source = "github.com/venomous-maker/apogee-support", version = "v0.3.1", commit = "d48632e2cdc36d1544ee57aa956162fd4c84d44c" }
+apogee-container = { source = "github.com/venomous-maker/apogee-container", version = "v0.3.1", commit = "cd64f45b2a920aef6f39793bafac0da92869b913" }
+apogee-events = { source = "github.com/venomous-maker/apogee-events", version = "v0.3.1", commit = "b3b45adf63b482afbded7f4ee73b19f2ef076120" }
+grav-cache = { source = "github.com/venomous-maker/grav-cache", version = "v0.4.0", commit = "43f95aa8156354b67242f9866687f50fa7730ddb" }
+grav-orbit = { source = "github.com/venomous-maker/grav-orbit", version = "v0.6.0", commit = "d5a56725e0f111217f406428a9a8d1a8fc61ce08" }
+grav-redis = { source = "github.com/venomous-maker/grav-redis", version = "v0.5.0", commit = "dbd55bc9412af350c3d8cb09e6587080681840b8" }
+grav-db = { source = "github.com/venomous-maker/grav-db", version = "v0.6.0", commit = "84b5a514963c4cc5479d028233063562dae48520" }
